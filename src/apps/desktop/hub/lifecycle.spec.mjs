@@ -124,7 +124,153 @@ test("本机项目从需求拆分到返修、复测、验收与刷新", async ({
     ).toBeVisible();
     await expect(drawer.getByText(/本地计划.*第 2 轮/)).toBeVisible();
     await expect(button(drawer, "登记结果")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await navigate("需求");
+    for (const cancel of [true, false]) {
+      await button(main, "拆分工单").click();
+      await button(drawer, "按行批量拆分").click();
+      await drawer.getByLabel(/工单标题/).fill(" Login  \r\n\nLogin\n login\n");
+      await expect(drawer.getByText("预览 · 2 / 20")).toBeVisible();
+      if (cancel) {
+        await button(drawer, "取消").click();
+        await expect(button(main, "Login")).toHaveCount(0);
+        continue;
+      }
+      await field("description").fill("验收拆分结果");
+      await field("scope").fill("仅临时测试库");
+      for (const [key, label] of Object.entries({
+        owner: "成员甲",
+        reviewer: "成员乙",
+        tester: "成员丙",
+      }))
+        await field(key).selectOption({ label });
+      await button(drawer, "创建 2 张工单").click();
+    }
+    await expect(button(main, "Login")).toHaveCount(1);
+    await expect(button(main, "login")).toHaveCount(1);
+    await navigate("需求");
+    await expect(button(main, "Login")).toHaveCount(1);
     expect(errors).toEqual([]);
+  } finally {
+    await page.close();
+    await new Promise((resolve) => server.close(resolve));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("独立申请获批前不算签收，打开的工单继续显示后台进度", async ({ page }) => {
+  const dir = mkdtempSync(join(tmpdir(), "hub-approval-"));
+  const server = createHub({ file: join(dir, "test.sqlite"), home: null });
+  const project = "示例·abc123",
+    id = "00000000-0000-0000-0000-000000000001";
+  const task = {
+    id,
+    title: "演示开发工单",
+    priority: "P2",
+    projectId: "p",
+    requirementId: "r",
+    status: "待开发",
+    progress: 0,
+    round: 1,
+    owner: "a",
+    reviewer: "b",
+    tester: "c",
+  };
+  const state = {
+    revision: 1,
+    canRequest: true,
+    projects: [{ id: "p", name: "示例项目", flowKey: project }],
+    members: [],
+    requirements: [{ id: "r", projectId: "p", title: "示例需求" }],
+    tasks: [task],
+    events: [],
+    flow: {
+      connected: true,
+      details: true,
+      leaders: [],
+      queue: [],
+      orders: [],
+    },
+  };
+  const job = "H" + id.replaceAll("-", "");
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const origin = "http://127.0.0.1:" + server.address().port;
+    await page.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      if (url.pathname === "/api/state") return route.fulfill({ json: state });
+      if (url.pathname === "/api/change") {
+        const change = route.request().postDataJSON();
+        expect(change).toEqual({
+          kind: "dispatch",
+          revision: 1,
+          data: {
+            id,
+            developer: "cursor",
+            peer: "grok",
+            confirmed: true,
+            brief: "仅公开说明",
+            language: "TS",
+          },
+        });
+        task.dispatch = { ...change.data, job };
+        state.revision++;
+        return route.fulfill({ json: state });
+      }
+      return route.continue();
+    });
+    await page.goto(origin);
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: /^工单/ })
+      .click();
+    await page.getByRole("button", { name: task.title, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "分派智能体" }).click();
+    await dialog.locator('[name="developer"]').selectOption("cursor");
+    await expect(
+      dialog.locator('[name="peer"] option[value="cursor"]'),
+    ).toHaveCount(0);
+    await dialog.locator('[name="peer"]').selectOption("grok");
+    await dialog.locator('[name="brief"]').fill("仅公开说明");
+    await dialog.getByRole("checkbox").check();
+    await dialog.getByRole("button", { name: "提交派工申请" }).click();
+    await expect(
+      dialog.getByText("待主管审批", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "登记结果" })).toHaveCount(
+      0,
+    );
+    const dev = {
+      id: 1,
+      project,
+      job: job + "D",
+      client: "cursor",
+      baseline: "b".repeat(40),
+      stage: "执行中",
+      status: "running",
+      events: [{ action: "已签收 · #123", at: "2026-01-01", actor: "cursor" }],
+      children: 0,
+      round: 1,
+    };
+    state.flow.orders.push(dev);
+    await expect(dialog.getByText("开发 · 已签收 · #123")).toBeVisible({
+      timeout: 8000,
+    });
+    Object.assign(dev, { status: "accepted", stage: "已完成" });
+    state.flow.orders.push({
+      ...dev,
+      id: 2,
+      job: job + "R",
+      client: "grok",
+      inspects: dev.job,
+      inspectedRound: 1,
+    });
+    await expect(dialog.getByText(/两单均已验收/)).toBeVisible({
+      timeout: 8000,
+    });
   } finally {
     await page.close();
     await new Promise((resolve) => server.close(resolve));

@@ -89,6 +89,26 @@ test("Only consecutive first attempts in the same approved batch share timing", 
   );
   db.exec(`UPDATE events SET detail=json_set(detail,'$.chain',json_array('grok','boss')) WHERE action='create';
   UPDATE orders SET state=json_set(state,'$.owner','boss','$.round',4) WHERE job='b'`);
+  const setSpec = db.prepare(
+    "UPDATE orders SET state=json_set(state,'$.spec',json(?)) WHERE job='b'",
+  );
+  setSpec.run(
+    JSON.stringify({
+      baseline: "/Users/fixture/secret/alpha",
+      inspects: "/etc/secret",
+      inspected_round: "private",
+    }),
+  );
+  assert.doesNotMatch(JSON.stringify(readFlow(home)), /secret|private/);
+  for (const n of [40, 64]) {
+    const baseline = "b".repeat(n),
+      inspects = "H" + "A".repeat(32) + "D";
+    setSpec.run(JSON.stringify({ baseline, inspects, inspected_round: 2 }));
+    const row = readFlow(home).orders[1];
+    assert.equal(row.baseline, baseline);
+    assert.equal(row.inspects, inspects);
+    assert.equal(row.inspectedRound, 2);
+  }
   const takeover = readFlow(home).orders[1];
   assert.notEqual(takeover.owner, "grok");
   assert.deepEqual(takeover.handoff, {

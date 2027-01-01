@@ -62,6 +62,8 @@ export function createHub({ file, home }) {
         }
         try {
           const command = JSON.parse(raw);
+          if (command?.kind === "dispatch")
+            return reply(403, { error: "请在桌面版提交派工申请" });
           const flowKey = command?.data?.flowKey;
           if (
             command?.kind === "project" &&

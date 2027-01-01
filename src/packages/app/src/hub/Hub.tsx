@@ -1,6 +1,6 @@
 import { Overview } from "./Overview";
 import { Planning } from "./Planning";
-import { Board } from "./Board";
+import { WorkTable } from "./WorkTable";
 import { useEffect, useState, useRef } from "react";
 import {
   ArrowRight,
@@ -22,7 +22,6 @@ import {
   Workflow,
 } from "lucide-react";
 import { Load } from "./Load";
-import { Rows } from "./Common";
 import { Drawer, type EditorState } from "./Editor";
 import {
   combine,
@@ -88,14 +87,17 @@ export default function Hub({
     }
   }
   useEffect(() => {
-    if (model) {
+    if (
+      model &&
+      !(model.kind === "work" && (model.item.delivery || model.item.order))
+    ) {
       ref.current++;
       return;
     }
     void refresh();
     const timer = setInterval(() => {
-      if (!document.hidden && !model) void refresh();
-    }, 10000);
+      if (!document.hidden) void refresh();
+    }, 3000);
     return () => clearInterval(timer);
   }, [model]);
   useEffect(() => {
@@ -163,13 +165,16 @@ export default function Hub({
   const filtered = (tab === 5 ? testRows : tab === 6 ? remote : chosen).filter(
     (w) =>
       (filter === "全部" || group(w.stage) === filter) &&
-      (mode === "全部来源" || (mode === "本地计划" ? !!w.task : !!w.order)) &&
+      (mode === "全部来源" ||
+        (mode === "本地计划" ? !!w.task : !!(w.order || w.delivery?.dev))) &&
       [
         w.title,
         w.project,
         w.stage,
         w.owner,
         w.order?.id,
+        w.task?.dispatch?.job,
+        w.task?.dispatch && display(w.task.dispatch.peer),
         w.order?.description,
         w.task?.description,
       ]
@@ -221,8 +226,11 @@ export default function Hub({
     if (kind === "project") go(1, String(body.id || next.projects.at(-1)?.id));
     if (kind === "requirement") go(2, String(body.projectId));
     if (kind === "member") go(4);
-    if (kind === "task") go(3, String(body.projectId));
-    if (kind === "move") {
+    if (kind === "task" || kind === "split") go(3, String(body.projectId));
+    if (kind === "split" && Array.isArray(body.titles))
+      setNotice("已创建 " + body.titles.length + " 张工单");
+    if (kind === "dispatch") setNotice("申请已保存，等待主管核准");
+    if (kind === "move" || kind === "dispatch") {
       go(3, project?.id || "");
       setModel({
         kind: "work",
@@ -252,50 +260,23 @@ export default function Hub({
     </select>
   );
   const table = (
-    <section className="panel">
-      <div className="toolbar">
-        {tab !== 6 && selectProject}
-        <select
-          aria-label="阶段筛选"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        >
-          {filters.map((f) => (
-            <option key={f}>{f}</option>
-          ))}
-        </select>
-        {tab !== 6 && (
-          <select
-            aria-label="来源筛选"
-            value={mode}
-            onChange={(e) => setMode(e.target.value)}
-          >
-            {["全部来源", "本地计划", "后台执行"].map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        )}
-
-        {tab === 3 && (
-          <button className="outline" onClick={() => setBoard(!board)}>
-            {board ? "列表视图" : "看板视图"}
-          </button>
-        )}
-        <small>共 {filtered.length} 单</small>
-      </div>
-      {tab === 3 && board ? (
-        <Board rows={filtered} open={open} />
-      ) : (
-        <>
-          <Rows rows={filtered.slice(0, more)} open={open} />
-          {more < filtered.length && (
-            <button className="page" onClick={() => setMore(more + 30)}>
-              加载更多
-            </button>
-          )}
-        </>
-      )}
-    </section>
+    <WorkTable
+      {...{
+        tab,
+        selectProject,
+        filter,
+        setFilter,
+        filters,
+        mode,
+        setMode,
+        board,
+        setBoard,
+        filtered,
+        open,
+        more,
+        setMore,
+      }}
+    />
   );
   const actions = ["project", "project", "requirement", "task", "member"];
   const primary = ["新建项目", "新建项目", "新建需求", "新建工单", "添加成员"];
@@ -477,7 +458,17 @@ export default function Hub({
         <Drawer
           key={JSON.stringify(model)}
           s={s}
-          model={model}
+          model={
+            model.kind === "work"
+              ? {
+                  kind: "work",
+                  item:
+                    [...local, ...remote].find(
+                      (w) => w.key === model.item.key,
+                    ) ?? model.item,
+                }
+              : model
+          }
           close={() => setModel(undefined)}
           edit={setModel}
           save={save}

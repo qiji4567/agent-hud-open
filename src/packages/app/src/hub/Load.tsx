@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { Avatar, Empty } from "./Common";
+import { Avatar, Empty, Rows } from "./Common";
 import { combine, display, type Snapshot, type Work } from "./model";
-const timing = (ms: number) =>
-  ms >= 1000 ? (ms / 1000).toFixed(3) + " 秒" : ms + " 毫秒";
+import { elapsedLabel as timing } from "./elapsedLabel";
 export function Load({
   s,
   tab,
@@ -47,13 +46,25 @@ export function Load({
   );
 
   if (tab !== 6) return load;
-  const { remote } = combine(s);
+  const { remote, local } = combine(s);
+  const approvals = local.filter(
+    (w) => w.stage === "待主管审批" || w.stage === "待互审审批",
+  );
   const rows = remote
     .filter((w) => w.order?.handoff)
     .sort((a, b) => b.order!.id - a.order!.id);
   return (
     <>
       {load}
+      {approvals.length > 0 && (
+        <section className="panel">
+          <div className="panelhead">
+            <h3>待主管核准 · {approvals.length}</h3>
+            <small>按项目核准开发或互审</small>
+          </div>
+          <Rows rows={approvals} open={open} />
+        </section>
+      )}
       <section className="panel">
         <div className="panelhead">
           <h3>最近续领</h3>
@@ -61,6 +72,17 @@ export function Load({
         </div>
         {rows.slice(0, 10).map((w) => {
           const item = w.order!.handoff!;
+          const events = w.events.filter((e) => e.round === 1);
+          const elapsed = (action: string) => {
+            const event = events.find((e) =>
+              e.action.startsWith(action + " · #"),
+            );
+            if (!event || !events[0]) return "待确认";
+            return timing(
+              item.create + Date.parse(event.at) - Date.parse(events[0].at),
+            );
+          };
+          const failed = events.some((e) => e.action.startsWith("执行失败"));
           return (
             <button className="follow" key={w.key} onClick={() => open(w)}>
               <span>
@@ -69,9 +91,10 @@ export function Load({
                 <small>{w.project} · 首轮交回至下一单</small>
               </span>
               <span>
-                建单 {timing(item.create)}
+                建单 {timing(item.create)} · 签收 {elapsed("已签收")}
                 <small>
-                  开工 {item.start === null ? "待确认" : timing(item.start)}
+                  开工 {item.start === null ? "待确认" : timing(item.start)} ·{" "}
+                  {failed ? "首轮未通过" : "交回 " + elapsed("已交回")}
                 </small>
               </span>
             </button>
@@ -79,7 +102,7 @@ export function Load({
         })}
         {!rows.length && <Empty text="暂未收到同批次连续派发记录" />}
         <p className="hint pad">
-          按后台事件计时，开工包括预检等待。子成员签收和验收结论以工单详情为准。
+          从上一单交回起计时。签收和开工为调度后台事件，真实子任务回执与验收结果请查看工单详情。
         </p>
       </section>
     </>

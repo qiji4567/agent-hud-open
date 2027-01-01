@@ -1,6 +1,22 @@
 import { HUDArtwork } from "@agent-hud/hud/HUDArtwork";
 import { ChevronRight, Inbox as EmptyIcon } from "lucide-react";
 import { date, group, names, type Work, type Entry } from "./model";
+import { dueHint } from "./dueHint";
+export function Deadline({ work }: { work: Work }) {
+  const due = work.task?.due;
+  if (!due) return null;
+  const now = new Date();
+  const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
+  const hint = dueHint(due, today, work.stage === "已完成");
+  return (
+    <small className={hint ? "deadline" : undefined}>
+      {hint ? hint + " · " : "截止 "}
+      {due}
+    </small>
+  );
+}
 export function Avatar({ name }: { name: string }) {
   const client = Object.keys(names).find(
     (k) => names[k] === name || k === name,
@@ -69,9 +85,15 @@ export function Rows({
               <td>
                 <button className="rowtitle">{w.title}</button>
                 <small>
-                  {w.order ? "#" + w.order.id : "本地计划"} · {w.project}
+                  {w.order
+                    ? "#" + w.order.id
+                    : w.delivery
+                      ? "智能体工单"
+                      : "本地计划"}{" "}
+                  · {w.project}
                   {w.task ? " · " + w.task.priority : ""}
                 </small>
+                <Deadline work={w} />
               </td>
               <td>
                 <div className="who">
@@ -81,6 +103,9 @@ export function Rows({
               </td>
               <td>
                 <Badge stage={w.stage} />
+                {w.task?.dispatch && (
+                  <small>互审 · {names[w.task.dispatch.peer]}</small>
+                )}
                 {w.stage === "开发中" && <small>{w.task?.progress}%</small>}
               </td>
               <td className="time">{date(w.events.at(-1)?.at)}</td>

@@ -1,4 +1,4 @@
-import { type Work, group } from "./model";
+import { type Work, group, display } from "./model";
 import { Avatar, Badge, Bar } from "./Common";
 import { useState } from "react";
 export function Board({
@@ -26,13 +26,17 @@ export function Board({
                   {w.project} · {w.order ? "#" + w.order.id : w.task?.priority}
                 </small>
                 <strong>{w.title}</strong>
-                {w.task && (
-                  <>
-                    <Bar value={w.task.progress} />
-                    <small>
-                      开发 {w.task.progress}% · {w.task.due || "无截止日期"}
-                    </small>
-                  </>
+                {w.task?.dispatch ? (
+                  <small>互审 · {display(w.task.dispatch.peer)}</small>
+                ) : (
+                  w.task && (
+                    <>
+                      <Bar value={w.task.progress} />
+                      <small>
+                        开发 {w.task.progress}% · {w.task.due || "无截止日期"}
+                      </small>
+                    </>
+                  )
                 )}
                 <span className="who">
                   <Avatar name={w.owner} />

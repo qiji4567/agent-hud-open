@@ -174,6 +174,23 @@ export function readFlow(home) {
       const s = JSON.parse(rec.state);
       Object.assign(row, {
         job: clean(rec.job),
+        status: s.status,
+        held: !!s.hold,
+        client:
+          s.spec?.native && providers.has(s.chain[0]) ? s.chain[0] : undefined,
+        baseline:
+          typeof s.spec?.baseline === "string" &&
+          /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(s.spec.baseline)
+            ? s.spec.baseline
+            : undefined,
+        inspects:
+          typeof s.spec?.inspects === "string" &&
+          /^H[A-F0-9]{32}D$/.test(s.spec.inspects)
+            ? s.spec.inspects
+            : undefined,
+        inspectedRound: Number.isSafeInteger(s.spec?.inspected_round)
+          ? s.spec.inspected_round
+          : undefined,
         owner: providers.has(s.owner) ? s.owner : row.owner || person(s.owner),
         reviewer: person(s.reviewer),
         tester: person(s.tester),
@@ -184,8 +201,9 @@ export function readFlow(home) {
         description: clean(s.requirements),
         plan: clean(s.plan),
         impact: clean(s.impact),
-        stage:
-          s.status === "accepted"
+        stage: s.hold
+          ? "已挂起"
+          : s.status === "accepted"
             ? "已完成"
             : s.status === "blocked"
               ? "已冻结"

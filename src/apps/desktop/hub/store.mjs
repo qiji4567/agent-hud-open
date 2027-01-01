@@ -60,14 +60,14 @@ function edit(state, kind, data) {
   if (previous) {
     const locked = state.tasks.some(
       (task) =>
-        task.status !== stages[0] &&
+        (task.status !== stages[0] || task.dispatch) &&
         ((kind === "project" && task.projectId === id) ||
           (kind === "member" &&
             [task.owner, task.reviewer, task.tester].includes(id)) ||
           (kind === "requirement" && task.requirementId === id) ||
           (kind === "task" && task.id === id)),
     );
-    check(!locked, "已关联开工记录，不能修改" + label);
+    check(!locked, "已关联开工记录或派工申请，不能修改" + label);
   }
 
   if (kind === "member" || kind === "project") {
@@ -107,6 +107,7 @@ function edit(state, kind, data) {
   };
   if (kind === "requirement")
     return { ...common, criteria: text(data.criteria, "验收标准") };
+  check(!Object.hasOwn(data, "dispatch"), "派工申请只能通过专用操作提交");
   const requirement = lookup(state.requirements, data.requirementId, "需求");
   check(requirement.projectId === projectId, "不能关联其他项目的需求");
   const { owner, reviewer, tester } = data;
@@ -162,8 +163,73 @@ function assignmentNote(state, task) {
   );
 }
 
+const privatePatterns = [
+  /(?:\/(?:Users|home|root|private|Volumes)\/|~\/|\$(?:HOME|\{HOME\})\/|%USERPROFILE%|\b[a-z]:\/|\/\/[^/\s]+\/Users\/|file:\/\/)/i,
+  /[\w.+-]+@[\w.-]+\.[a-z]{2,}|:\/\/[^/\s]+@/i,
+  /(?:sk-|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|AKIA|ASIA|AIza)[\w-]{8,}/i,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bBearer\s+\S+|\beyJ[\w-]+\.[\w-]+\.[\w-]+/i,
+  /(?:password|passwd|secret|token|api[-_ ]?key|authorization|cookie|密钥|密码|口令|令牌)["']?\s*[:=]\s*\S/i,
+];
+
+function dispatch(state, data, now) {
+  const fields = ["id", "developer", "peer", "language", "brief", "confirmed"];
+  check(
+    Object.keys(data).length === fields.length &&
+      fields.every((k) => Object.hasOwn(data, k)),
+    "派工申请字段无效",
+  );
+  check(data.confirmed === true, "请确认派工范围和脱敏内容");
+  const task = lookup(state.tasks, data.id, "工单");
+  check(!task.dispatch, "该工单已提交派工申请");
+  check(task.status === stages[0], "仅待开发工单可以申请派工");
+  const project = lookup(state.projects, task.projectId, "项目");
+  check(
+    typeof project.flowKey === "string" && project.flowKey.trim(),
+    "请先关联后台项目",
+  );
+  const pad = (n) => String(n).padStart(2, "0");
+  const today = [
+    now.getFullYear(),
+    pad(now.getMonth() + 1),
+    pad(now.getDate()),
+  ].join("-");
+  for (const row of [project, task])
+    check(!row.due || date(row.due) >= today, "项目或工单已过截止日期");
+  const { developer, peer, language } = data;
+  const clients = ["cursor", "grok", "qoder-cn", "qoder"];
+  check(
+    clients.includes(developer) && clients.includes(peer),
+    "开发或互审客户端无效",
+  );
+  check(developer !== peer, "开发与互审必须分属不同组");
+  check(["TS", "PYTHON", "RUST", "SWIFT"].includes(language), "提案语言无效");
+  const brief = text(data.brief, "脱敏说明", 3000);
+  const scan = brief.normalize("NFKC").replaceAll("\\", "/");
+  check(
+    !privatePatterns.some((pattern) => pattern.test(scan)),
+    "说明中疑似含私人路径、邮箱或凭据，请先脱敏",
+  );
+  const job = "H" + task.id.replaceAll("-", "").toUpperCase();
+  return {
+    item: {
+      ...task,
+      dispatch: {
+        developer,
+        peer,
+        language,
+        brief,
+        job,
+        at: now.toISOString(),
+      },
+    },
+    action: "派工申请 · 待主管审批",
+    note: [job, language, developer + " 开发", peer + " 互审"].join(" · "),
+  };
+}
+
 function move(state, data) {
   const task = lookup(state.tasks, data.id, "工单");
+  check(!task.dispatch, "已提交派工申请，不能手动流转");
   const current = stages.indexOf(task.status);
   const next = stages.indexOf(data.status);
   const returned = current >= 2 && current <= 4 && next === 1;
@@ -251,6 +317,37 @@ export function openStore(file) {
     return state;
   }
 
+  function write(state, kind, data, revision) {
+    const type = kind === "move" || kind === "dispatch" ? "task" : kind;
+    const now = new Date();
+    let item, action, note;
+    if (kind === "dispatch") {
+      ({ item, action, note } = dispatch(state, data, now));
+    } else if (kind === "move") {
+      ({ item, action, note } = move(state, data));
+    } else {
+      item = edit(state, kind, data);
+      action = (data.id ? "修改" : "新建") + labels.get(kind);
+      note =
+        kind === "task"
+          ? assignmentNote(state, item)
+          : (item.name ?? item.title);
+    }
+    save.run(item.id, type, JSON.stringify(item));
+    append.run(
+      revision + 1,
+      JSON.stringify({
+        id: randomUUID(),
+        projectId: type === "project" ? item.id : (item.projectId ?? ""),
+        taskId: type === "task" ? item.id : "",
+        at: now.toISOString(),
+        action,
+        note,
+        actor: "本机记录",
+      }),
+    );
+  }
+
   function mutate(command) {
     check(record(command) && record(command.data), "操作参数无效");
     const { kind, data, revision } = command;
@@ -260,31 +357,26 @@ export function openStore(file) {
       started = true;
       const state = snapshot();
       check(revision === state.revision, "版本冲突，请刷新后重试");
-      const type = kind === "move" ? "task" : kind;
-      let item, action, note;
-      if (kind === "move") {
-        ({ item, action, note } = move(state, data));
+      if (kind === "split") {
+        const { titles, ...fields } = data;
+        check(
+          !["id", "title", "dispatch"].some((key) => Object.hasOwn(data, key)),
+          "拆单不能指定 id、title 或派工申请",
+        );
+        check(
+          Array.isArray(titles) && titles.length >= 1 && titles.length <= 20,
+          "一次只能拆分 1 至 20 条工单",
+        );
+        const seen = new Set();
+        for (const [index, value] of titles.entries()) {
+          const title = text(value, "标题", 160);
+          check(!seen.has(title), "工单标题重复");
+          seen.add(title);
+          write(state, "task", { ...fields, title }, revision + index);
+        }
       } else {
-        item = edit(state, kind, data);
-        action = (data.id ? "修改" : "新建") + labels.get(kind);
-        note =
-          kind === "task"
-            ? assignmentNote(state, item)
-            : (item.name ?? item.title);
+        write(state, kind, data, revision);
       }
-      save.run(item.id, type, JSON.stringify(item));
-      append.run(
-        revision + 1,
-        JSON.stringify({
-          id: randomUUID(),
-          projectId: type === "project" ? item.id : (item.projectId ?? ""),
-          taskId: type === "task" ? item.id : "",
-          at: new Date().toISOString(),
-          action,
-          note,
-          actor: "本机记录",
-        }),
-      );
       const result = snapshot();
       db.exec("COMMIT");
       return result;

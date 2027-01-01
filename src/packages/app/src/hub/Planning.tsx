@@ -97,6 +97,13 @@ export function Planning({
                     >
                       编辑
                     </button>
+                    <button
+                      className="link"
+                      onClick={() => create("requirement", p.key)}
+                    >
+                      <Plus size={14} />
+                      建需求
+                    </button>
                     <button className="link" onClick={() => go(2, p.key)}>
                       需求{" "}
                       {
@@ -227,7 +234,9 @@ export function Planning({
                         {w.title}
                         <small>
                           {w.task?.owner === m.id
-                            ? "开发"
+                            ? w.task.dispatch
+                              ? "跟进"
+                              : "开发"
                             : w.task?.tester === m.id
                               ? "测试"
                               : "审核"}

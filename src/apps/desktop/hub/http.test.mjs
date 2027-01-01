@@ -221,3 +221,10 @@ for (const mode of ["缺失缓存", "缓存损坏", "过期看板", "明细不�
     assert.deepEqual((await read()).projects, saved.projects);
   });
 }
+test("HTTP 预览不能写入派工请求", async (t) => {
+  const { post } = await fixture(t);
+  assert.equal(
+    (await post({ kind: "dispatch", data: {}, revision: 0 })).status,
+    403,
+  );
+});

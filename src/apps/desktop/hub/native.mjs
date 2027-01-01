@@ -38,7 +38,25 @@ function request(input) {
     ),
   );
   try {
-    if (read) return { ...store.snapshot(), flow: readFlow(home) };
+    if (read)
+      return {
+        ...store.snapshot(),
+        flow: readFlow(home),
+        canRequest: process.argv[2] !== "--demo",
+      };
+    if (params.kind === "dispatch") {
+      const snapshot = store.snapshot();
+      const task = snapshot.tasks.find((t) => t.id === params.data?.id);
+      const project = snapshot.projects.find((p) => p.id === task?.projectId);
+      const flow = readFlow(home);
+      if (
+        process.argv[2] === "--demo" ||
+        !flow.connected ||
+        !flow.details ||
+        !flow.orders.some((o) => o.project === project?.flowKey && o.status)
+      )
+        throw Error("请在正式桌面版中关联在线的后台项目，刷新后重试");
+    }
     const flowKey = params.data?.flowKey;
     // A concurrent writer also changes revision, so mutate refuses a stale check.
     if (

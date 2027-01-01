@@ -24,7 +24,7 @@ export function installHub(output, platform, arch) {
       resolve(dirname(node), platform === "win32" ? "LICENSE" : "../LICENSE"),
     join(destination, "NODE-LICENSE"),
   );
-  for (const name of ["flow.mjs", "store.mjs", "native.mjs"])
+  for (const name of ["flow.mjs", "store.mjs", "native.mjs", "director.mjs"])
     copyFileSync(
       fileURLToPath(new URL("../apps/desktop/hub/" + name, import.meta.url)),
       join(destination, name),

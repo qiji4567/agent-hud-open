@@ -77,3 +77,12 @@ test("规划库跨进程持久化，演示库隔离，拒绝旧版本和重复�
   assert.deepEqual(call("hub.state", {}, true).result.projects, demo.projects);
   assert.deepEqual(call("hub.state").result.projects, saved.projects);
 });
+test("离线与演示库均拒绝派工", (t) => {
+  const { call } = fixture(t);
+  for (const demo of [false, true])
+    assert.match(
+      call("hub.change", { kind: "dispatch", data: {}, revision: 0 }, demo)
+        .error,
+      /正式桌面版/,
+    );
+});

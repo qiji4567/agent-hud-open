@@ -1,10 +1,7 @@
-import {
-  useState,
-  type FormEvent,
-  type ReactNode,
-  useRef,
-  useEffect,
-} from "react";
+import { editorFields } from "./EditorFields";
+import { useState, type FormEvent, useRef, useEffect } from "react";
+import { Assignment, Delivery } from "./Assignment";
+import { splitTitles } from "./splitTitles";
 import { X } from "lucide-react";
 import {
   steps,
@@ -16,7 +13,7 @@ import {
   type Work,
   display,
 } from "./model";
-import { Badge, Bar, Timeline } from "./Common";
+import { Badge, Bar, Timeline, Deadline } from "./Common";
 
 export type EditorState =
   | { kind: "project"; item?: Partial<Project> }
@@ -47,6 +44,10 @@ export function Drawer({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
+  const [bulk, setBulk] = useState(false);
+  const [lines, setLines] = useState("");
+  const titlesToCreate = splitTitles(lines);
+  const [assign, setAssign] = useState(false);
   const [busy, setBusy] = useState(false);
   const [project, setProject] = useState(
     (model.kind === "task" || model.kind === "requirement"
@@ -74,91 +75,28 @@ export function Drawer({
     el.showModal();
     return () => el.close();
   }, []);
-  function input(
-    key: string,
-    label: string,
-    type = "text",
-    optional = false,
-    placeholder = "",
-  ) {
-    const v = String(values[key] ?? "");
-    return (
-      <label>
-        {label}
-        {optional && <em>选填</em>}
-        {type === "area" ? (
-          <textarea
-            maxLength={8000}
-            name={key}
-            defaultValue={v}
-            required={!optional}
-            placeholder={placeholder}
-          />
-        ) : (
-          <input
-            maxLength={160}
-            type={type}
-            name={key}
-            defaultValue={v}
-            required={!optional}
-            placeholder={placeholder}
-          />
-        )}
-      </label>
-    );
-  }
-  const select = (
-    key: string,
-    label: string,
-    rows: { id: string; name: string }[],
-    def = "",
-    optional = false,
-  ) => (
-    <label key={key === "requirementId" ? project : key}>
-      {label}
-      <select
-        required={!optional}
-        name={key}
-        defaultValue={String(values[key] ?? def)}
-      >
-        <option value="">{optional ? "不关联" : "请选择"}</option>
-        {rows.map((r) => (
-          <option key={r.id} value={r.id}>
-            {r.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-  const pair = (a: ReactNode, b: ReactNode) => (
-    <div className="pair">
-      {a}
-      {b}
-    </div>
-  );
-  const detail = (label: string, v?: string) =>
-    v ? (
-      <section>
-        <small>{label}</small>
-        <p>{v}</p>
-      </section>
-    ) : null;
+  const { input, select, pair, detail } = editorFields(values, project);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
     const body: Record<string, unknown> = Object.fromEntries(
       new FormData(e.currentTarget),
     );
+    if (bulk) body.titles = titlesToCreate;
     if (values.id) body.id = values.id;
     if (current) {
       body.id = current.id;
-      body.status = move;
+      if (assign) body.confirmed = body.confirmed === "on";
+      else body.status = move;
       if (body.progress !== undefined) body.progress = Number(body.progress);
     }
     setBusy(true);
     setError("");
     try {
-      await save(current ? "move" : kind, body);
+      await save(
+        bulk ? "split" : assign ? "dispatch" : current ? "move" : kind,
+        body,
+      );
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -171,7 +109,8 @@ export function Drawer({
   if (values.flowKey && !flowKeys.includes(String(values.flowKey)))
     flowKeys.push(String(values.flowKey));
   const req = s.requirements.find((r) => r.id === current?.requirementId);
-  const editable = !w || (current && currentStep >= 0 && currentStep < 5);
+  const editable =
+    !w || (current && !current.dispatch && currentStep >= 0 && currentStep < 5);
   return (
     <dialog
       ref={dialog}
@@ -280,7 +219,48 @@ export function Drawer({
                   先为该项目建立需求
                 </button>
               )}
-              {input("title", titles[kind] + "标题")}
+              {kind === "task" && !values.id && (
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    setBulk(!bulk);
+                    setError("");
+                  }}
+                >
+                  {bulk ? "返回单张工单" : "按行批量拆分"}
+                </button>
+              )}
+              {bulk ? (
+                <>
+                  <label>
+                    工单标题 · 每行一条
+                    <textarea
+                      required
+                      maxLength={8000}
+                      value={lines}
+                      placeholder={"编写开发方案\n实现接口\n验收异常路径"}
+                      onChange={(e) => setLines(e.target.value)}
+                    />
+                  </label>
+                  <section className="split-list">
+                    <strong>预览 · {titlesToCreate.length} / 20</strong>
+                    <p>
+                      忽略空行和重复标题，区分大小写。下方职责和范围应用于整批，可在派工前逐单修改。
+                    </p>
+                    {titlesToCreate.length > 20 && (
+                      <p role="alert">每批最多创建 20 张工单</p>
+                    )}
+                    <ol>
+                      {titlesToCreate.slice(0, 20).map((t) => (
+                        <li key={t}>{t}</li>
+                      ))}
+                    </ol>
+                  </section>
+                </>
+              ) : (
+                input("title", titles[kind] + "标题")
+              )}
               {input(
                 "description",
                 kind === "task" ? "工作描述" : "需求明细",
@@ -317,18 +297,24 @@ export function Drawer({
               <div className="spread">
                 <Badge stage={w.stage} />
                 <small>
-                  {ext ? "后台只读 · #" + ext.id : "本地计划"} · 第{" "}
-                  {ext?.round ?? current?.round} 轮
+                  {ext
+                    ? "后台只读 · #" + ext.id
+                    : w.delivery
+                      ? "智能体工单"
+                      : "本地计划"}{" "}
+                  · 第 {ext?.round ?? w.delivery?.dev?.round ?? current?.round}{" "}
+                  轮
                 </small>
               </div>
               <h2>{w.title}</h2>
               {detail("项目", ext?.project || w.project)}
-              {current && (
+              <Deadline work={w} />
+              {w.delivery && <Delivery work={w} />}
+              {current && !current.dispatch && (
                 <>
                   <Bar value={current.progress} />
                   <small>
-                    开发进度 {current.progress}% · {current.priority} ·{" "}
-                    {current.due || "未设期限"}
+                    开发进度 {current.progress}% · {current.priority}
                   </small>
                   {currentStep === 0 && (
                     <button
@@ -351,7 +337,10 @@ export function Drawer({
               {detail("影响与依赖", ext?.impact)}
               {detail("验收标准", req?.criteria || ext?.criteria)}
               {pair(
-                detail("执行人", w.owner),
+                detail(
+                  current?.dispatch ? "跟进人" : "执行人",
+                  current?.dispatch ? person(current.owner) : w.owner,
+                ),
                 detail(
                   "负责人",
                   ext?.director ||
@@ -371,7 +360,34 @@ export function Drawer({
                   </p>
                 </>
               )}
-              {current && editable && (
+              {current &&
+                editable &&
+                currentStep === 0 &&
+                (s.projects.find((p) => p.id === current.projectId)?.flowKey ? (
+                  <>
+                    <button
+                      className="outline"
+                      type="button"
+                      onClick={() => {
+                        setAssign(!assign);
+                        setError("");
+                      }}
+                    >
+                      {assign ? "返回手动登记" : "分派智能体"}
+                    </button>
+                    {assign &&
+                      (s.canRequest && s.flow.connected && s.flow.details ? (
+                        <Assignment />
+                      ) : (
+                        <p role="alert">请在连接后台的正式桌面版提交申请。</p>
+                      ))}
+                  </>
+                ) : (
+                  <p className="hint">
+                    先在项目里关联后台项目，即可分派给开发和互审智能体。
+                  </p>
+                ))}
+              {current && editable && !assign && (
                 <>
                   <h3>登记进度</h3>
                   <label>
@@ -434,14 +450,27 @@ export function Drawer({
             {editable ? "取消" : "关闭"}
           </button>
           {editable && (
-            <button className="primary" disabled={busy}>
+            <button
+              className="primary"
+              disabled={
+                busy ||
+                (bulk &&
+                  (!titlesToCreate.length || titlesToCreate.length > 20)) ||
+                (assign &&
+                  !(s.canRequest && s.flow.connected && s.flow.details))
+              }
+            >
               {busy
                 ? "保存中…"
-                : current
-                  ? "登记结果"
-                  : values.id
-                    ? "保存修改"
-                    : heading}
+                : bulk
+                  ? "创建 " + titlesToCreate.length + " 张工单"
+                  : assign
+                    ? "提交派工申请"
+                    : current
+                      ? "登记结果"
+                      : values.id
+                        ? "保存修改"
+                        : heading}
             </button>
           )}
         </footer>

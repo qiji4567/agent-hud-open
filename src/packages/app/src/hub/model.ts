@@ -18,6 +18,14 @@ export type Requirement = {
   criteria: string;
 };
 export type Task = Omit<Requirement, "criteria"> & {
+  dispatch?: {
+    developer: string;
+    peer: string;
+    language: string;
+    brief: string;
+    job: string;
+    at: string;
+  };
   requirementId: string;
   scope: string;
   owner: string;
@@ -40,6 +48,12 @@ export type Entry = {
 export type Order = {
   id: number;
   job: string;
+  status?: string;
+  held?: boolean;
+  client?: string;
+  baseline?: string;
+  inspects?: string;
+  inspectedRound?: number;
   handoff?: {
     client?: string;
     from: string;
@@ -73,6 +87,7 @@ export type Leader = {
   status: string;
 };
 export type Snapshot = {
+  canRequest?: boolean;
   revision: number;
   projects: Project[];
   members: Member[];
@@ -96,6 +111,7 @@ export type Work = {
   owner: string;
   stage: string;
   events: Entry[];
+  delivery?: { dev?: Order; audit?: Order; conflict: boolean };
   task?: Task;
   order?: Order;
 };
@@ -128,22 +144,88 @@ export const date = (iso?: string) =>
     : "—";
 export function group(stage: string) {
   if (stage === "已完成" || stage === "已通过") return "已完成";
-  if (/受阻|冻结|中断|补明细|延后/.test(stage)) return "受阻";
-  if (/审核|测试|验收|终验|复核/.test(stage)) return "审测中";
+  if (/受阻|冻结|中断|补明细|延后|挂起|失败|退回|待核对/.test(stage))
+    return "受阻";
+  if (/互审|审核|测试|验收|终验|复核/.test(stage)) return "审测中";
   if (/开发中|执行中/.test(stage)) return "进行中";
   return "待开始";
 }
 export function combine(s: Snapshot) {
   const person = (id: string) => s.members.find((m) => m.id === id)?.name || id;
-  const local: Work[] = s.tasks.map((t) => ({
-    key: t.id,
-    title: t.title,
-    project: s.projects.find((p) => p.id === t.projectId)?.name || "",
-    owner: person(t.owner),
-    stage: t.status,
-    events: s.events.filter((e) => e.taskId === t.id),
-    task: t,
-  }));
+  const paired = new Set<number>();
+  const local: Work[] = s.tasks.map((t) => {
+    const project = s.projects.find((p) => p.id === t.projectId);
+    const w: Work = {
+      key: t.id,
+      title: t.title,
+      project: project?.name || "",
+      owner: person(t.owner),
+      stage: t.status,
+      events: s.events.filter((e) => e.taskId === t.id),
+      task: t,
+    };
+    const a = t.dispatch;
+    if (!a) return w;
+    const lookup = (suffix: string) =>
+      s.flow.orders.find(
+        (o) => o.project === project?.flowKey && o.job === a.job + suffix,
+      );
+    const dev = lookup("D"),
+      audit = lookup("R");
+    const conflict = !!(
+      (dev && (dev.client !== a.developer || !dev.baseline || dev.inspects)) ||
+      (audit &&
+        (!dev ||
+          audit.client !== a.peer ||
+          audit.baseline !== dev.baseline ||
+          audit.inspects !== dev.job ||
+          audit.inspectedRound !== dev.round))
+    );
+    w.delivery = { dev, audit, conflict };
+    w.owner = display(a.developer);
+    if (conflict || !s.flow.details || !s.flow.connected) {
+      w.stage = "派工待核对";
+      return w;
+    }
+    for (const order of [dev, audit]) {
+      if (!order) continue;
+      paired.add(order.id);
+      w.events.push(
+        ...order.events.map((e) => ({
+          ...e,
+          action: (order === dev ? "开发 · " : "互审 · ") + e.action,
+        })),
+      );
+    }
+    w.events.sort((a, b) => a.at.localeCompare(b.at));
+    if (!dev) w.stage = "待主管审批";
+    else if (
+      dev.status === "accepted" &&
+      audit?.status === "accepted" &&
+      !dev.held &&
+      !audit.held
+    )
+      w.stage = "已完成";
+    else if (
+      !audit &&
+      !dev.held &&
+      ["submitted", "reviewed", "tested", "accepted"].includes(dev.status || "")
+    )
+      w.stage = "待互审审批";
+    else {
+      const active =
+        audit &&
+        audit.status !== "accepted" &&
+        !dev.held &&
+        ["submitted", "reviewed", "tested", "accepted"].includes(
+          dev.status || "",
+        )
+          ? audit
+          : dev;
+      w.stage = (active === audit ? "互审 · " : "开发 · ") + active.stage;
+    }
+    return w;
+  });
   const remote: Work[] = s.flow.orders.map((o) => ({
     key: "flow-" + o.id,
     title: o.job,
@@ -154,7 +236,7 @@ export function combine(s: Snapshot) {
     order: o,
   }));
   const all = local
-    .concat(remote)
+    .concat(remote.filter((w) => !paired.has(w.order!.id)))
     .sort((a, b) =>
       (b.events.at(-1)?.at || "").localeCompare(a.events.at(-1)?.at || ""),
     );
