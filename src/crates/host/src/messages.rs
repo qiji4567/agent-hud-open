@@ -27,6 +27,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+mod agent_talk;
 mod held;
 mod own;
 mod query;
@@ -136,10 +137,30 @@ impl AgentMessages {
         let thread = std::thread::Builder::new()
             .name("agenthud-messages".into())
             .spawn(move || {
-                while let Err(mpsc::RecvTimeoutError::Timeout) = stopped.recv_timeout(LOOK) {
-                    match looker.upgrade() {
-                        Some(owner) => owner.look(),
-                        None => break,
+                let mut feed = agent_talk::Feed::local();
+                let mut next = Instant::now() + LOOK;
+                loop {
+                    let delay = next.saturating_duration_since(Instant::now());
+                    let tick = if feed.is_some() {
+                        delay.min(Duration::from_millis(400))
+                    } else {
+                        delay
+                    };
+                    if !matches!(
+                        stopped.recv_timeout(tick),
+                        Err(mpsc::RecvTimeoutError::Timeout)
+                    ) {
+                        break;
+                    }
+                    let Some(owner) = looker.upgrade() else { break };
+                    if let Some(feed) = feed.as_mut() {
+                        for flight in feed.poll() {
+                            activity::publish(&owner.app, "hud:flight", &flight);
+                        }
+                    }
+                    if Instant::now() >= next {
+                        owner.look();
+                        next = Instant::now() + LOOK;
                     }
                 }
             })
