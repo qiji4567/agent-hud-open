@@ -172,3 +172,11 @@ nav button.selected {
 :host(.night) nav button:not(.selected):hover {
   background: #454548;
 }
+:host(.night) .fields .hint,
+:host(.night) .split-list {
+  background: #29292a;
+  color: #f1f1f3;
+}
+:host(.night) small.deadline {
+  color: #ffc078;
+}
