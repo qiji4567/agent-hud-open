@@ -1,0 +1,174 @@
+:host {
+  display: block;
+  container-type: inline-size;
+  --rail: 0px;
+  background: transparent;
+  color-scheme: light;
+  --accent: #0875da;
+}
+.shell aside {
+  display: block;
+  position: static;
+  width: auto;
+  padding: 0;
+  border: none;
+  background: none;
+}
+.brand,
+.brandfoot,
+.shortcuts,
+.top .menu,
+.crumb,
+nav button svg,
+nav small,
+.shield {
+  display: none;
+}
+nav {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  background: #e6e8eb;
+  border-radius: 10px;
+}
+nav button {
+  flex: auto;
+  justify-content: center;
+  font-size: 13px;
+  padding: 6px 7px;
+  border-radius: 7px;
+  color: inherit;
+}
+nav button.selected {
+  background: var(--accent);
+  color: white;
+}
+.top {
+  position: static;
+  padding: 0;
+  height: 53px;
+  background: none;
+  border: none;
+}
+.search {
+  margin-left: 0;
+  max-width: none;
+  flex: 1;
+  background: #e9ebef;
+}
+.content {
+  padding: 5px 0 25px;
+  gap: 14px;
+}
+.heading h1 {
+  font-size: 19px;
+}
+.metric {
+  padding: 13px;
+  gap: 10px;
+}
+.metric > svg,
+.metricicon {
+  display: none;
+}
+.metric strong {
+  font-size: 23px;
+}
+@container (max-width:980px) {
+  .dashboard,
+  .dashboard > .stack:last-child {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .toolbar {
+    flex-wrap: wrap;
+  }
+}
+@container (max-width:720px) {
+  .projects {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  td:last-child,
+  th:last-child {
+    display: none;
+  }
+  td,
+  th {
+    padding-inline: 5px;
+  }
+  .rowtitle {
+    max-width: 160px;
+  }
+}
+@container (max-width:560px) {
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+:host(.night) {
+  color-scheme: dark;
+  color: #f1f1f3;
+  --soft: #b1b1b9;
+  --line: #49494a;
+  --accent: #1584f7;
+}
+:host(.night)
+  :is(
+    nav,
+    .search,
+    th,
+    select,
+    input,
+    textarea,
+    .outline,
+    .page,
+    .board > section,
+    .project details
+  ) {
+  background: #29292a;
+  color: inherit;
+}
+:host(.night)
+  :is(
+    .panel,
+    .metric,
+    .ring > div,
+    .empty,
+    dialog,
+    .tile,
+    .fields,
+    dialog footer,
+    dialog header
+  ) {
+  background: #363637;
+  color: inherit;
+}
+:host(.night) :is(td, select, input, textarea, .outline, .page) {
+  border-color: var(--line);
+}
+:host(.night)
+  :is(
+    .project p,
+    .fields section p,
+    .leader b,
+    .who,
+    .rowtitle,
+    .search input,
+    nav button:not(.selected)
+  ) {
+  color: inherit;
+}
+:host(.night) :is(.link, .legend button) {
+  color: #79bfff;
+}
+:host(.night) tr:hover td,
+:host(.night) nav button:not(.selected):hover {
+  background: #454548;
+}

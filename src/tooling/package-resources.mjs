@@ -1,3 +1,4 @@
+import { installHub } from "./hub-resources.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, copyFileSync, chmodSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -79,3 +80,4 @@ if (platform !== "windows") {
   chmodSync(join(output, "agent-hud-acp"), 0o755);
   chmodSync(join(output, "agent-hud-mcp"), 0o755);
 }
+installHub(output, platform === "windows" ? "win32" : platform, arch);

@@ -8,6 +8,9 @@
   },
   "exports": {
     ".": "./src/App.tsx",
+    "./hub.css": "./src/hub/hub.css",
+    "./hub-style": "./src/hub/style.ts",
+    "./hub": "./src/hub/Hub.tsx",
     "./extension": "./src/extension.ts",
     "./styles.css": "./src/styles.css"
   },

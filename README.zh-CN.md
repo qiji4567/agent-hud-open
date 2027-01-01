@@ -1,3 +1,11 @@
+# Agent Hub
+
+项目、需求、工单、人员分配与测试验收都汇集在本机工作台。[安装与使用指南](docs/agent-hub.md)介绍了如何启动和关联 AgentTalk。
+
+下方保留上游 Agent HUD 说明及原版下载链接。
+
+---
+
 <h1 align="center">Agent HUD</h1>
 
 <p align="center">

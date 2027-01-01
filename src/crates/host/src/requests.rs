@@ -70,6 +70,9 @@ pub(crate) async fn native_request(
                 );
         }
         if method == "extension" {
+            if !in_settings && params["method"].as_str().is_some_and(|name| name.starts_with("hub.")) {
+                return Err("Project management is only available in Settings".into());
+            }
             return extension
                 .as_deref()
                 .ok_or("No product extension is installed")?

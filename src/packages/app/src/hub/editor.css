@@ -1,0 +1,262 @@
+dialog {
+  color: inherit;
+  background: white;
+  border: none;
+  box-shadow: -8px 1px 35px #17223511;
+  padding: 0;
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: none;
+  max-width: 100vw;
+  width: 530px;
+  overflow: hidden;
+}
+dialog::backdrop {
+  background: #192a4455;
+  backdrop-filter: blur(2px);
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog header,
+dialog footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 20px 26px;
+  gap: 12px;
+}
+dialog footer {
+  border-top: 1px solid var(--line);
+  border-bottom: none;
+  justify-content: flex-end;
+}
+dialog form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.fields {
+  flex: 1;
+  overflow: auto;
+  padding: 24px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+  overflow-wrap: anywhere;
+}
+.fields > * {
+  flex-shrink: 0;
+}
+.fields label {
+  display: block;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+.fields input,
+.fields textarea,
+select {
+  background: white;
+  border: 1px solid #d9e0e8;
+  padding: 9px 10px;
+  font-size: 14px;
+  font-weight: 400;
+  border-radius: 7px;
+  width: 100%;
+  min-width: 0;
+}
+.fields :is(input, textarea, select) {
+  margin-top: 5px;
+  display: block;
+}
+.fields em {
+  font-size: 11px;
+  font-style: normal;
+  color: #7a8799;
+  margin-left: 7px;
+  font-weight: 400;
+}
+textarea {
+  min-height: 86px;
+  resize: vertical;
+}
+.fields .pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.fields h3 {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.fields section small {
+  margin-bottom: 4px;
+}
+.fields .hint {
+  background: #f4f7fa;
+  padding: 12px;
+  font-size: 12px;
+  border-radius: 7px;
+}
+.timeline > div {
+  border-left: 1px solid #cbd6df;
+  padding: 0 0 20px 18px;
+  position: relative;
+  margin-left: 6px;
+}
+.timeline > div:before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #aebdca;
+}
+.timeline > div:first-child:before {
+  background: var(--accent);
+}
+.timeline p {
+  white-space: pre-line;
+  margin-top: 7px;
+  font-size: 13px;
+}
+[role="alert"] {
+  color: #ab3825;
+  padding: 10px 25px;
+  background: #fff2ed;
+}
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #162a39;
+  color: white;
+  padding: 11px 20px;
+  box-shadow: 0 5px 20px #1b293322;
+  border-radius: 8px;
+  z-index: 8;
+}
+@media (max-width: 1200px) {
+  :root {
+    --rail: 186px;
+  }
+  .dashboard {
+    grid-template-columns: 1fr;
+  }
+  .dashboard > .stack:last-child {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+  .metric {
+    padding: 14px;
+    gap: 9px;
+  }
+  .metric > svg {
+    display: none;
+  }
+}
+@media (max-width: 910px) {
+  :root {
+    --rail: 0px;
+  }
+  aside {
+    display: none;
+    width: 220px;
+  }
+  .expanded aside {
+    display: flex;
+  }
+  .menu,
+  .shield {
+    display: flex;
+  }
+  .shield {
+    position: fixed;
+    inset: 0;
+    background: #23314666;
+    z-index: 5;
+  }
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .crumb,
+  kbd {
+    display: none;
+  }
+  .content {
+    padding: 20px 16px;
+  }
+}
+@media (max-width: 670px) {
+  .dashboard > .stack:last-child {
+    display: flex;
+    align-items: stretch;
+  }
+  .top {
+    gap: 12px;
+  }
+  .search {
+    flex: 1;
+    max-width: none;
+  }
+  .sync span {
+    display: none;
+  }
+  h1 {
+    font-size: 21px;
+  }
+  .heading small {
+    font-size: 12px;
+  }
+  .metric strong {
+    font-size: 23px;
+  }
+  .metric small {
+    font-size: 12px;
+  }
+  .metricicon {
+    width: 32px;
+    height: 32px;
+  }
+  th:first-child,
+  td:first-child {
+    padding-left: 14px;
+  }
+  td:last-child,
+  th:last-child,
+  td:nth-child(4),
+  th:nth-child(4) {
+    display: none;
+  }
+  .who span:last-child {
+    display: none;
+  }
+  .rowtitle {
+    max-width: 36vw;
+  }
+  td,
+  th {
+    padding-inline: 6px;
+  }
+  .fields {
+    padding: 16px;
+  }
+  .toolbar {
+    padding: 12px;
+  }
+  .legend {
+    max-width: 145px;
+  }
+}

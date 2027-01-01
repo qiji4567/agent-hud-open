@@ -7,6 +7,19 @@ import { loadCatalog } from "@agent-hud/ui/catalogs";
 import { Button } from "@agent-hud/ui/components/button";
 import { interfaceLanguage } from "@agent-hud/ui/format";
 
+import type { AppExtensionPage } from "@agent-hud/app/extension";
+
+const Workspace = React.lazy(() => import("./Workspace"));
+const hubPage: AppExtensionPage = {
+  id: "agent-hub",
+  group: "app",
+  before: "general",
+  title: "Project management",
+  description: "Agent Hub · Plans, assignments and acceptance",
+  zh: ["项目管理", "Agent Hub · 项目、需求、工单与测试验收"],
+  color: "#0b8477",
+  render: ({ request }) => <Workspace request={request} />,
+};
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 const surface = new URLSearchParams(location.search).get("surface");
 const nativeSurface = surface === "hud" || surface === "picture";
@@ -31,7 +44,7 @@ if (nativeSurface) {
   void Promise.resolve()
     .then(() => loadCatalog(interfaceLanguage("system")))
     .then(
-      () => render(<App />),
+      () => render(<App productName="Agent Hub" extensionPages={[hubPage]} />),
       (error: unknown) => {
         console.error("Agent HUD startup catalog:", error);
         render(

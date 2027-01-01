@@ -1,3 +1,11 @@
+# Agent Hub
+
+Plan projects, assign work and review acceptance evidence on your Mac. [Get started with Agent Hub](docs/agent-hub.md).
+
+The original Agent HUD documentation and upstream downloads follow.
+
+---
+
 <h1 align="center">Agent HUD</h1>
 
 <p align="center">
